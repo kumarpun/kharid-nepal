@@ -86,8 +86,8 @@ export default function Home() {
             {products.map((product) => {
               const images = typeof product.images === 'string' ? JSON.parse(product.images) : (product.images || []);
               return (
-                <Link key={product.id} href={`/products/${product.id}`} className="group">
-                  <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow">
+                <Link key={product.id} href={`/products/${product.id}`} className="group flex">
+                  <div className="flex flex-col w-full bg-white border border-zinc-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow">
                     <div className="aspect-square bg-zinc-100 relative overflow-hidden">
                       {images[0] ? (
                         <img src={images[0]} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
@@ -100,10 +100,10 @@ export default function Home() {
                         </span>
                       )}
                     </div>
-                    <div className="p-3">
-                      <h3 className="text-sm font-medium text-zinc-800 truncate">{product.name}</h3>
+                    <div className="p-3 flex-1 flex flex-col">
+                      <h3 className="text-sm font-medium text-zinc-800 line-clamp-2">{product.name}</h3>
                       <p className="text-sm font-bold text-zinc-900 mt-1">Rs. {Number(product.price).toLocaleString()}</p>
-                      {product.location && <p className="text-xs text-zinc-400 mt-1">{product.location}</p>}
+                      {product.location && <p className="text-xs text-zinc-400 mt-auto pt-1">{product.location}</p>}
                     </div>
                   </div>
                 </Link>

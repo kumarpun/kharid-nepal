@@ -10,9 +10,11 @@ export async function GET(request) {
 
   try {
     const orders = await query(
-      `SELECT o.*, COUNT(oi.id) as itemCount
+      `SELECT o.*, COUNT(oi.id) as itemCount,
+       GROUP_CONCAT(DISTINCT p.sellerName SEPARATOR ', ') as sellerNames
        FROM orders o
        LEFT JOIN order_items oi ON oi.orderId = o.id
+       LEFT JOIN products p ON p.id = oi.productId
        WHERE o.userId = ?
        GROUP BY o.id
        ORDER BY o.created_at DESC`,
@@ -77,9 +79,6 @@ export async function POST(request) {
       }
     }
 
-    // Calculate subtotal from items
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-
     // Get delivery charge for city
     let deliveryCharge = 0;
     if (shippingCity) {
@@ -92,54 +91,91 @@ export async function POST(request) {
       }
     }
 
-    const total = subtotal + deliveryCharge;
-
     // Determine payment status
     let paymentStatus = 'unpaid';
     if (paymentMethod === 'online' && paymentScreenshot) {
       paymentStatus = 'review';
     }
 
-    // Create order
-    const [orderResult] = await conn.execute(
-      `INSERT INTO orders (userId, status, total, shippingName, shippingPhone, shippingAddress,
-        shippingCity, shippingState, shippingZip, paymentMethod, paymentScreenshot, paidAmount,
-        paymentStatus, deliveryCharge)
-       VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        auth.user.id, total, shippingName || '', shippingPhone, shippingAddress,
-        shippingCity || '', shippingState || '', shippingZip || '',
-        paymentMethod || 'cod', paymentScreenshot || null,
-        paidAmount || 0, paymentStatus, deliveryCharge,
-      ]
-    );
-
-    const orderId = orderResult.insertId;
-
-    // Create order items and decrement stock
+    // Group items by seller
+    const sellerGroups = {};
     for (const item of items) {
-      // Get sellerId from product
       const [prodRows] = await conn.execute(
         'SELECT sellerId FROM products WHERE id = ?',
         [String(item.productId)]
       );
-      const sellerId = prodRows.length ? prodRows[0].sellerId : null;
+      const sellerId = prodRows.length ? (prodRows[0].sellerId || 'none') : 'none';
+      if (!sellerGroups[sellerId]) sellerGroups[sellerId] = [];
+      sellerGroups[sellerId].push(item);
+    }
 
-      await conn.execute(
-        'INSERT INTO order_items (orderId, productId, sellerId, quantity, price) VALUES (?, ?, ?, ?, ?)',
-        [String(orderId), String(item.productId), sellerId ? String(sellerId) : null, String(item.quantity), String(item.price)]
+    const sellerKeys = Object.keys(sellerGroups);
+    const createdOrderIds = [];
+
+    // Split delivery charge equally among seller orders
+    const perOrderDelivery = sellerKeys.length > 0 ? Math.round((deliveryCharge / sellerKeys.length) * 100) / 100 : 0;
+
+    // Create one order per seller
+    for (let i = 0; i < sellerKeys.length; i++) {
+      const sellerKey = sellerKeys[i];
+      const sellerItems = sellerGroups[sellerKey];
+
+      const subtotal = sellerItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      // Last order gets any rounding remainder
+      const orderDelivery = i === sellerKeys.length - 1
+        ? Math.round((deliveryCharge - perOrderDelivery * (sellerKeys.length - 1)) * 100) / 100
+        : perOrderDelivery;
+      const total = subtotal + orderDelivery;
+
+      const [orderResult] = await conn.execute(
+        `INSERT INTO orders (userId, status, total, shippingName, shippingPhone, shippingAddress,
+          shippingCity, shippingState, shippingZip, paymentMethod, paymentScreenshot, paidAmount,
+          paymentStatus, deliveryCharge)
+         VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          auth.user.id, total, shippingName || '', shippingPhone, shippingAddress,
+          shippingCity || '', shippingState || '', shippingZip || '',
+          paymentMethod || 'cod', paymentScreenshot || null,
+          0, paymentStatus, orderDelivery,
+        ]
       );
+
+      const orderId = orderResult.insertId;
+      createdOrderIds.push(orderId);
+
+      for (const item of sellerItems) {
+        const sellerId = sellerKey === 'none' ? null : sellerKey;
+        await conn.execute(
+          'INSERT INTO order_items (orderId, productId, sellerId, quantity, price) VALUES (?, ?, ?, ?, ?)',
+          [String(orderId), String(item.productId), sellerId ? String(sellerId) : null, String(item.quantity), String(item.price)]
+        );
+        await conn.execute(
+          'UPDATE products SET stock = stock - ? WHERE id = ?',
+          [String(item.quantity), String(item.productId)]
+        );
+      }
+    }
+
+    // If online payment with paidAmount, distribute to first order
+    if (paidAmount && createdOrderIds.length > 0) {
       await conn.execute(
-        'UPDATE products SET stock = stock - ? WHERE id = ?',
-        [String(item.quantity), String(item.productId)]
+        'UPDATE orders SET paidAmount = ? WHERE id = ?',
+        [String(paidAmount), String(createdOrderIds[0])]
       );
     }
 
     await conn.commit();
 
-    const [created] = await conn.execute('SELECT * FROM orders WHERE id = ?', [orderId]);
+    // Return all created orders
+    const [created] = await conn.execute(
+      `SELECT * FROM orders WHERE id IN (${createdOrderIds.map(() => '?').join(',')}) ORDER BY id ASC`,
+      createdOrderIds.map(String)
+    );
 
-    return NextResponse.json(created[0], { status: 201 });
+    return NextResponse.json(
+      { orders: created, ids: createdOrderIds },
+      { status: 201 }
+    );
   } catch (err) {
     await conn.rollback();
     console.error('Failed to create order:', err);

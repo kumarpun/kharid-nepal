@@ -9,14 +9,40 @@ import LoginModal from '@/app/components/LoginModal';
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
+  const [selectedItems, setSelectedItems] = useState(new Set());
   const [showLogin, setShowLogin] = useState(false);
+  const [defaultDelivery, setDefaultDelivery] = useState(null);
   const router = useRouter();
 
   useEffect(() => {
-    setCart(getCart());
-    const handleCartUpdate = () => setCart(getCart());
+    const currentCart = getCart().reverse();
+    setCart(currentCart);
+    setSelectedItems(new Set(currentCart.length > 0 ? [0] : []));
+    const handleCartUpdate = () => {
+      const updated = getCart().reverse();
+      setCart(updated);
+      setSelectedItems((prev) => {
+        const next = new Set();
+        updated.forEach((_, i) => { if (prev.has(i)) next.add(i); });
+        return next;
+      });
+    };
     window.addEventListener('cart-updated', handleCartUpdate);
     return () => window.removeEventListener('cart-updated', handleCartUpdate);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/cities')
+      .then((r) => r.json())
+      .then((cities) => {
+        if (Array.isArray(cities) && cities.length > 0) {
+          const charges = cities.map((c) => parseFloat(c.deliveryCharge));
+          const min = Math.min(...charges);
+          const max = Math.max(...charges);
+          setDefaultDelivery({ min, max });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleQuantityChange = (item, delta) => {
@@ -30,15 +56,34 @@ export default function CartPage() {
     removeFromCart(item.productId, item.size, item.color);
   };
 
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const toggleItem = (index) => {
+    setSelectedItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selectedItems.size === cart.length) {
+      setSelectedItems(new Set());
+    } else {
+      setSelectedItems(new Set(cart.map((_, i) => i)));
+    }
+  };
+
+  const selectedCart = cart.filter((_, i) => selectedItems.has(i));
+  const subtotal = selectedCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   const handleCheckout = () => {
+    if (selectedCart.length === 0) return;
     const user = getUser();
     if (!user) {
       setShowLogin(true);
       return;
     }
-    sessionStorage.setItem('kharid-nepal-checkout-items', JSON.stringify(cart));
+    sessionStorage.setItem('kharid-nepal-checkout-items', JSON.stringify(selectedCart));
     router.push('/checkout');
   };
 
@@ -75,90 +120,132 @@ export default function CartPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="max-w-5xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-zinc-800 mb-6">Shopping Cart</h1>
 
-      <div className="space-y-4">
-        {cart.map((item, index) => (
-          <div
-            key={`${item.productId}-${item.size}-${item.color}-${index}`}
-            className="flex gap-4 p-4 border border-zinc-200 rounded-lg"
-          >
-            {getImageUrl(item) ? (
-              <img
-                src={getImageUrl(item)}
-                alt={item.name}
-                className="w-20 h-20 object-cover rounded-lg bg-zinc-100"
-              />
-            ) : (
-              <div className="w-20 h-20 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-400 text-xs">
-                No image
+      {cart.length > 1 && (
+        <label className="flex items-center gap-2 mb-4 cursor-pointer text-sm text-zinc-600">
+          <input
+            type="checkbox"
+            checked={selectedItems.size === cart.length}
+            onChange={toggleAll}
+            className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-400 w-4 h-4"
+          />
+          Select All ({selectedItems.size}/{cart.length})
+        </label>
+      )}
+
+      <div className="flex flex-col lg:flex-row gap-6 lg:items-start">
+        {/* Products - Left */}
+        <div className="flex-1">
+          <div className="space-y-4">
+            {cart.map((item, index) => (
+              <div
+                key={`${item.productId}-${item.size}-${item.color}-${index}`}
+                className={`flex gap-4 p-4 border rounded-lg ${selectedItems.has(index) ? 'border-zinc-300 bg-white' : 'border-zinc-200 bg-zinc-50 opacity-60'}`}
+              >
+                <div className="flex items-start pt-1">
+                  <input
+                    type="checkbox"
+                    checked={selectedItems.has(index)}
+                    onChange={() => toggleItem(index)}
+                    className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-400 w-4 h-4"
+                  />
+                </div>
+                {getImageUrl(item) ? (
+                  <img
+                    src={getImageUrl(item)}
+                    alt={item.name}
+                    className="w-20 h-20 object-cover rounded-lg bg-zinc-100"
+                  />
+                ) : (
+                  <div className="w-20 h-20 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-400 text-xs">
+                    No image
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-medium text-zinc-800 truncate">{item.name}</h3>
+                  {(item.size || item.color) && (
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      {item.size && `Size: ${item.size}`}
+                      {item.size && item.color && ' | '}
+                      {item.color && `Color: ${item.color}`}
+                    </p>
+                  )}
+                  <p className="text-sm text-zinc-600 mt-1">Rs. {item.price.toLocaleString()}</p>
+
+                  <div className="flex items-center justify-between mt-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleQuantityChange(item, -1)}
+                        className="w-7 h-7 flex items-center justify-center border border-zinc-300 rounded text-zinc-600 hover:bg-zinc-100 text-sm"
+                      >
+                        -
+                      </button>
+                      <span className="text-sm w-8 text-center">{item.quantity}</span>
+                      <button
+                        onClick={() => handleQuantityChange(item, 1)}
+                        className="w-7 h-7 flex items-center justify-center border border-zinc-300 rounded text-zinc-600 hover:bg-zinc-100 text-sm"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => handleRemove(item)}
+                      className="text-sm text-red-500 hover:text-red-600"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-zinc-800">
+                    Rs. {(item.price * item.quantity).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Subtotal - Right */}
+        <div className="lg:w-80 flex-shrink-0">
+          <div className="border border-zinc-200 rounded-lg p-4 sticky top-4">
+            <h2 className="text-lg font-semibold text-zinc-800 mb-3">Order Summary</h2>
+            <div className="flex justify-between text-sm text-zinc-600 mb-2">
+              <span>Selected Items</span>
+              <span>{selectedCart.length}</span>
+            </div>
+            <div className="flex justify-between text-lg font-semibold text-zinc-800 pt-2 border-t border-zinc-200">
+              <span>Subtotal</span>
+              <span>Rs. {subtotal.toLocaleString()}</span>
+            </div>
+            {defaultDelivery && (
+              <div className="flex justify-between text-sm text-zinc-600 mt-2">
+                <span>Delivery Charge</span>
+                <span>Rs. {defaultDelivery.min.toLocaleString()} - Rs. {defaultDelivery.max.toLocaleString()}</span>
               </div>
             )}
-            <div className="flex-1 min-w-0">
-              <h3 className="font-medium text-zinc-800 truncate">{item.name}</h3>
-              {(item.size || item.color) && (
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  {item.size && `Size: ${item.size}`}
-                  {item.size && item.color && ' | '}
-                  {item.color && `Color: ${item.color}`}
-                </p>
-              )}
-              <p className="text-sm text-zinc-600 mt-1">Rs. {item.price.toLocaleString()}</p>
+            <p className="text-xs text-amber-600 font-medium mt-2 bg-amber-50 px-2 py-1 rounded">* Delivery charge varies based on city</p>
 
-              <div className="flex items-center justify-between mt-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleQuantityChange(item, -1)}
-                    className="w-7 h-7 flex items-center justify-center border border-zinc-300 rounded text-zinc-600 hover:bg-zinc-100 text-sm"
-                  >
-                    -
-                  </button>
-                  <span className="text-sm w-8 text-center">{item.quantity}</span>
-                  <button
-                    onClick={() => handleQuantityChange(item, 1)}
-                    className="w-7 h-7 flex items-center justify-center border border-zinc-300 rounded text-zinc-600 hover:bg-zinc-100 text-sm"
-                  >
-                    +
-                  </button>
-                </div>
-                <button
-                  onClick={() => handleRemove(item)}
-                  className="text-sm text-red-500 hover:text-red-600"
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-            <div className="text-right">
-              <p className="font-semibold text-zinc-800">
-                Rs. {(item.price * item.quantity).toLocaleString()}
-              </p>
-            </div>
+            <button
+              onClick={handleCheckout}
+              disabled={selectedCart.length === 0}
+              className="w-full mt-4 py-3 bg-zinc-700 text-white rounded-lg hover:bg-zinc-600 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {selectedCart.length === 0
+                ? 'Select items to checkout'
+                : `Proceed to Checkout (${selectedCart.length} item${selectedCart.length > 1 ? 's' : ''})`}
+            </button>
           </div>
-        ))}
-      </div>
-
-      <div className="mt-6 border border-zinc-200 rounded-lg p-4">
-        <div className="flex justify-between text-lg font-semibold text-zinc-800">
-          <span>Subtotal</span>
-          <span>Rs. {subtotal.toLocaleString()}</span>
         </div>
-        <p className="text-xs text-zinc-500 mt-1">Delivery charges calculated at checkout</p>
-
-        <button
-          onClick={handleCheckout}
-          className="w-full mt-4 py-3 bg-zinc-700 text-white rounded-lg hover:bg-zinc-600 font-medium"
-        >
-          Proceed to Checkout
-        </button>
       </div>
 
       {showLogin && (
         <LoginModal
           onClose={() => setShowLogin(false)}
           onSuccess={() => {
-            sessionStorage.setItem('kharid-nepal-checkout-items', JSON.stringify(getCart()));
+            sessionStorage.setItem('kharid-nepal-checkout-items', JSON.stringify(selectedCart));
             router.push('/checkout');
           }}
         />

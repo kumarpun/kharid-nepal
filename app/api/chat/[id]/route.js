@@ -72,6 +72,20 @@ export async function POST(request, { params }) {
 
   try {
     const { id } = await params;
+
+    // Check if subscription is required
+    const subSetting = await query("SELECT value FROM settings WHERE settingKey = 'subscriptionEnabled'");
+    const subscriptionRequired = !subSetting.length || subSetting[0].value !== 'false';
+
+    if (subscriptionRequired) {
+      const subs = await query(
+        "SELECT * FROM subscriptions WHERE userId = ? AND status = 'active' AND endDate > NOW() LIMIT 1",
+        [auth.user.id]
+      );
+      if (!subs.length) {
+        return NextResponse.json({ error: 'subscription_required', message: 'Active subscription required to send messages' }, { status: 403 });
+      }
+    }
     const { message } = await request.json();
 
     if (!message || !message.trim()) {

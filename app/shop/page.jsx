@@ -48,6 +48,7 @@ function ShopContent() {
   const [selectedConditions, setSelectedConditions] = useState([]);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
   const [page, setPage] = useState(1);
 
   const search = searchParams.get('search') || '';
@@ -68,6 +69,7 @@ function ShopContent() {
       if (selectedConditions.length > 0) params.set('condition', selectedConditions.join(','));
       if (minPrice) params.set('minPrice', minPrice);
       if (maxPrice) params.set('maxPrice', maxPrice);
+      if (locationFilter) params.set('location', locationFilter);
       params.set('page', page.toString());
       params.set('limit', '12');
       params.set('approved', '1');
@@ -82,7 +84,7 @@ function ShopContent() {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedCategories, selectedConditions, minPrice, maxPrice, page]);
+  }, [search, selectedCategories, selectedConditions, minPrice, maxPrice, locationFilter, page]);
 
   useEffect(() => {
     fetchProducts();
@@ -107,6 +109,7 @@ function ShopContent() {
     setSelectedConditions([]);
     setMinPrice('');
     setMaxPrice('');
+    setLocationFilter('');
     setPage(1);
   }
 
@@ -166,6 +169,17 @@ function ShopContent() {
         </div>
       </div>
 
+      <div>
+        <h3 className="font-semibold text-zinc-800 mb-3">Location</h3>
+        <input
+          type="text"
+          placeholder="e.g. Kathmandu"
+          value={locationFilter}
+          onChange={(e) => { setLocationFilter(e.target.value); setPage(1); }}
+          className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+        />
+      </div>
+
       <button
         onClick={clearFilters}
         className="w-full text-sm text-zinc-500 hover:text-zinc-700 underline"
@@ -183,9 +197,22 @@ function ShopContent() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">
-          {search ? `Results for "${search}"` : 'Shop'}
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-zinc-900">
+            {search ? `Results for "${search}"` : 'Shop'}
+          </h1>
+          {search && (
+            <button
+              onClick={() => router.push('/shop')}
+              className="text-zinc-400 hover:text-zinc-700 p-1"
+              title="Clear search"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
         <p className="text-sm text-zinc-500">{total} products found</p>
       </div>
 

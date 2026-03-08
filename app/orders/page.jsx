@@ -91,6 +91,9 @@ export default function OrdersPage() {
               </div>
               <span className="text-sm text-zinc-500">{formatDate(order.created_at)}</span>
             </div>
+            {order.sellerNames && (
+              <p className="text-xs text-zinc-500 mb-1">Seller: {order.sellerNames}</p>
+            )}
             <div className="flex items-center justify-between text-sm text-zinc-600">
               <span>
                 {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'}

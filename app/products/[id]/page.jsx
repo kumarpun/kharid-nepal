@@ -39,6 +39,27 @@ export default function ProductDetailPage() {
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [selectedImage, setSelectedImage] = useState(0);
   const [addedToCart, setAddedToCart] = useState(false);
+  const [isSubscribed, setIsSubscribed] = useState(false);
+
+  useEffect(() => {
+    const user = getUser();
+    if (user) {
+      // Check if subscription is required and if user is subscribed
+      fetch('/api/settings')
+        .then((r) => r.json())
+        .then((settings) => {
+          if (settings.subscriptionEnabled === 'false') {
+            setIsSubscribed(true);
+          } else {
+            authFetch('/api/subscription')
+              .then((r) => r.json())
+              .then((data) => { if (data.active) setIsSubscribed(true); })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -193,10 +214,13 @@ export default function ProductDetailPage() {
             <p className="text-sm text-zinc-600">
               Seller: <span className="font-medium">{product.sellerName || 'Unknown'}</span>
             </p>
-            {product.sellerPhone && (
+            {product.sellerPhone && (isSubscribed || (getUser() && String(product.sellerId) === String(getUser().id))) && (
               <p className="text-sm text-zinc-600 mt-1">
                 Phone: <a href={`tel:${product.sellerPhone}`} className="font-medium text-zinc-800 hover:underline">{product.sellerPhone}</a>
               </p>
+            )}
+            {product.sellerPhone && !isSubscribed && getUser() && String(product.sellerId) !== String(getUser().id) && (
+              <p className="text-xs text-zinc-400 mt-1">Subscribe to view seller phone number</p>
             )}
             {getUser() && product.sellerId && String(product.sellerId) !== String(getUser().id) && (
               <button
@@ -210,6 +234,8 @@ export default function ProductDetailPage() {
                     const data = await res.json();
                     if (res.ok && data.id) {
                       router.push(`/chat/${data.id}`);
+                    } else if (data.error === 'subscription_required') {
+                      router.push('/subscribe');
                     }
                   } catch {
                     // ignore

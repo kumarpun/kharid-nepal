@@ -27,6 +27,8 @@ function SellContent() {
 
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [subscriptionChecked, setSubscriptionChecked] = useState(false);
+  const [hasSubscription, setHasSubscription] = useState(false);
   const [categories, setCategories] = useState([]);
   const [loadingProduct, setLoadingProduct] = useState(false);
 
@@ -51,6 +53,28 @@ function SellContent() {
     }
     setUser(currentUser);
     setAuthChecked(true);
+
+    // Check if subscription is required, then check user's subscription
+    fetch('/api/settings')
+      .then((res) => res.json())
+      .then((settings) => {
+        if (settings.subscriptionEnabled === 'false') {
+          setHasSubscription(true);
+          setSubscriptionChecked(true);
+        } else {
+          authFetch('/api/subscription')
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.active) setHasSubscription(true);
+            })
+            .catch(() => {})
+            .finally(() => setSubscriptionChecked(true));
+        }
+      })
+      .catch(() => {
+        setHasSubscription(true);
+        setSubscriptionChecked(true);
+      });
   }, [router]);
 
   useEffect(() => {
@@ -169,10 +193,30 @@ function SellContent() {
     }
   }
 
-  if (!authChecked || loadingProduct) {
+  if (!authChecked || !subscriptionChecked || loadingProduct) {
     return (
       <div className="flex items-center justify-center py-20">
         <div className="w-8 h-8 border-2 border-zinc-300 border-t-zinc-700 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  if (!hasSubscription && !editId) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20 text-center">
+        <div className="border border-zinc-200 rounded-lg p-8">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 mx-auto text-zinc-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <h1 className="text-xl font-bold text-zinc-900 mb-2">Subscription Required</h1>
+          <p className="text-sm text-zinc-600 mb-6">You need an active subscription to sell products on Kharid Nepal.</p>
+          <button
+            onClick={() => router.push('/subscribe')}
+            className="bg-zinc-700 text-white px-6 py-2.5 rounded-lg hover:bg-zinc-600 font-medium transition-colors"
+          >
+            Subscribe Now
+          </button>
+        </div>
       </div>
     );
   }

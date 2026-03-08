@@ -9,6 +9,7 @@ import { City } from '@/models/City';
 import { Setting } from '@/models/Setting';
 import { Conversation } from '@/models/Conversation';
 import { Message } from '@/models/Message';
+import { Subscription } from '@/models/Subscription';
 import bcrypt from 'bcryptjs';
 
 export async function GET() {
@@ -23,6 +24,7 @@ export async function GET() {
     await Setting.sync();
     await Conversation.sync();
     await Message.sync();
+    await Subscription.sync();
 
     // Add sellerId and status columns to order_items if missing
     try {
@@ -95,7 +97,7 @@ export async function GET() {
 
     return NextResponse.json({
       message: 'Database initialized successfully',
-      tables: ['users', 'products', 'categories', 'orders', 'order_items', 'cities_delivery', 'settings', 'conversations', 'messages'],
+      tables: ['users', 'products', 'categories', 'orders', 'order_items', 'cities_delivery', 'settings', 'conversations', 'messages', 'subscriptions'],
       defaultAdmin: 'admin@kharidnepal.com / admin123',
     });
   } catch (error) {

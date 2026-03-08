@@ -20,7 +20,7 @@ export async function GET(request) {
     const params = [];
 
     if (search) {
-      conditions.push('(p.name LIKE ? OR p.description LIKE ?)');
+      conditions.push('(LOWER(p.name) LIKE LOWER(?) OR LOWER(p.description) LIKE LOWER(?))');
       params.push(`%${search}%`, `%${search}%`);
     }
 
@@ -44,6 +44,12 @@ export async function GET(request) {
     if (maxPrice) {
       conditions.push('p.price <= ?');
       params.push(parseFloat(maxPrice));
+    }
+
+    const location = searchParams.get('location') || '';
+    if (location) {
+      conditions.push('LOWER(p.location) LIKE LOWER(?)');
+      params.push(`%${location}%`);
     }
 
     if (sellerId) {
@@ -94,6 +100,20 @@ export async function POST(request) {
   }
 
   try {
+    // Check if subscription is required
+    const subSetting = await query("SELECT value FROM settings WHERE settingKey = 'subscriptionEnabled'");
+    const subscriptionRequired = !subSetting.length || subSetting[0].value !== 'false';
+
+    if (subscriptionRequired) {
+      const subs = await query(
+        "SELECT * FROM subscriptions WHERE userId = ? AND status = 'active' AND endDate > NOW() LIMIT 1",
+        [auth.user.id]
+      );
+      if (!subs.length) {
+        return NextResponse.json({ error: 'subscription_required', message: 'Active subscription required to sell products' }, { status: 403 });
+      }
+    }
+
     const body = await request.json();
     const { name, description, price, images, category, condition_status, stock, location } = body;
 

@@ -7,6 +7,7 @@ export default function AdminSettingsPage() {
   const [settings, setSettings] = useState({
     deliveryCharge: '',
     codEnabled: 'true',
+    subscriptionEnabled: 'true',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -24,6 +25,7 @@ export default function AdminSettingsPage() {
       setSettings({
         deliveryCharge: data.deliveryCharge || '',
         codEnabled: data.codEnabled ?? 'true',
+        subscriptionEnabled: data.subscriptionEnabled ?? 'true',
       });
     } catch {
       setMessage({ type: 'error', text: 'Failed to load settings' });
@@ -113,6 +115,36 @@ export default function AdminSettingsPage() {
           <span className="ml-3 text-sm text-zinc-600">
             {settings.codEnabled === 'true' ? 'Enabled' : 'Disabled'}
           </span>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-zinc-700 mb-2">
+            Subscription Requirement
+          </label>
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() =>
+                setSettings({
+                  ...settings,
+                  subscriptionEnabled: settings.subscriptionEnabled === 'true' ? 'false' : 'true',
+                })
+              }
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                settings.subscriptionEnabled === 'true' ? 'bg-green-500' : 'bg-zinc-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  settings.subscriptionEnabled === 'true' ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+            <span className="ml-3 text-sm text-zinc-600">
+              {settings.subscriptionEnabled === 'true' ? 'Enabled' : 'Disabled'}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500 mt-1">When disabled, users can chat and sell without a subscription.</p>
         </div>
 
         <div className="pt-2">

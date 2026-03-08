@@ -28,6 +28,7 @@ export default function CheckoutPage() {
   const [paidAmount, setPaidAmount] = useState('');
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
   const [deliveryCharge, setDeliveryCharge] = useState(0);
+  const [codEnabled, setCodEnabled] = useState(true);
 
   useEffect(() => {
     const user = getUser();
@@ -58,6 +59,17 @@ export default function CheckoutPage() {
     fetch('/api/cities')
       .then((r) => r.json())
       .then(setCities)
+      .catch(() => {});
+
+    fetch('/api/settings')
+      .then((r) => r.json())
+      .then((data) => {
+        const isCodEnabled = data.codEnabled !== 'false';
+        setCodEnabled(isCodEnabled);
+        if (!isCodEnabled) {
+          setForm((prev) => ({ ...prev, paymentMethod: 'online' }));
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -178,7 +190,13 @@ export default function CheckoutPage() {
 
       clearCart();
       sessionStorage.removeItem('kharid-nepal-checkout-items');
-      router.push(`/orders/${data.id}`);
+      if (data.ids && data.ids.length > 1) {
+        router.push('/orders');
+      } else if (data.ids && data.ids.length === 1) {
+        router.push(`/orders/${data.ids[0]}`);
+      } else {
+        router.push(`/orders/${data.id}`);
+      }
     } catch (err) {
       setError(err.message || 'Something went wrong');
     } finally {
@@ -190,7 +208,18 @@ export default function CheckoutPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-zinc-800 mb-6">Checkout</h1>
+      <div className="flex items-center gap-3 mb-6">
+        <button
+          onClick={() => router.back()}
+          className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 transition-colors"
+          title="Go back"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <h1 className="text-2xl font-bold text-zinc-800">Checkout</h1>
+      </div>
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
@@ -299,20 +328,22 @@ export default function CheckoutPage() {
             <div className="border border-zinc-200 rounded-lg p-5">
               <h2 className="text-lg font-semibold text-zinc-800 mb-4">Payment Method</h2>
               <div className="space-y-3">
-                <label className="flex items-center gap-3 p-3 border border-zinc-200 rounded-lg cursor-pointer hover:bg-zinc-50">
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="cod"
-                    checked={form.paymentMethod === 'cod'}
-                    onChange={handleChange}
-                    className="accent-zinc-700"
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-zinc-800">Cash on Delivery</p>
-                    <p className="text-xs text-zinc-500">Pay when you receive the product</p>
-                  </div>
-                </label>
+                {codEnabled && (
+                  <label className="flex items-center gap-3 p-3 border border-zinc-200 rounded-lg cursor-pointer hover:bg-zinc-50">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="cod"
+                      checked={form.paymentMethod === 'cod'}
+                      onChange={handleChange}
+                      className="accent-zinc-700"
+                    />
+                    <div>
+                      <p className="text-sm font-medium text-zinc-800">Cash on Delivery</p>
+                      <p className="text-xs text-zinc-500">Pay when you receive the product</p>
+                    </div>
+                  </label>
+                )}
                 <label className="flex items-center gap-3 p-3 border border-zinc-200 rounded-lg cursor-pointer hover:bg-zinc-50">
                   <input
                     type="radio"
